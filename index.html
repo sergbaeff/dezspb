@@ -1,0 +1,506 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="color-scheme" content="light">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Заявки на дезинфекцию</title>
+<script src="https://telegram.org/js/telegram-web-app.js"></script>
+<style>
+:root{color-scheme:light;--bg:#f3f6fb;--card:#fff;--text:#111827;--muted:#374151;--accent:#1d4ed8;--on:#fff;--line:#7b879c;--sun:#fff0b8;--hero:#dfeaff;--hero2:#dfeaff;--time:#c2410c;--ok:#047857;--rep:#6d28d9}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+body{margin:0;background:var(--bg);color:var(--text);font:16px/1.4 system-ui,-apple-system,Roboto,sans-serif}
+main{max-width:480px;margin:0 auto;padding:16px 16px 96px}
+h1{font-size:20px;margin:0 0 10px;color:var(--accent)}
+h2{font-size:15px;margin:20px 0 8px}
+.muted{color:var(--muted);font-size:15px}
+::placeholder{color:#4b5563;opacity:1}
+.card{background:var(--card);border:1px solid #c5cddc;border-radius:16px;padding:14px;margin-bottom:8px}
+button,input,textarea,select{font:inherit;color:inherit}
+button,a.btn{border:0;border-radius:12px;padding:10px 14px;min-height:44px;background:var(--accent);color:var(--on);cursor:pointer;text-align:center;text-decoration:none;display:inline-block}
+.ghost,a.btn{background:var(--card);color:var(--accent);border:1px solid var(--accent)}
+button:disabled{opacity:.5}
+.wide{width:100%}
+input,textarea,select{width:100%;min-width:0;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:10px 12px;margin-bottom:8px}
+textarea{resize:vertical;min-height:80px}
+label{display:block;font-size:14px;color:var(--muted);margin-bottom:2px}
+.hero{background:linear-gradient(135deg,var(--hero),var(--hero2))}
+.hero textarea{margin-top:0}
+.notice{border:2px solid var(--accent);font-size:14px}
+.warn{background:var(--sun);color:var(--text);font-size:14px}
+.row{display:flex;gap:8px}
+.row>*{flex:1;min-width:0}
+.order{border-left:6px solid var(--time);cursor:pointer;overflow-wrap:anywhere;width:100%;display:block;text-align:left;color:var(--text);background:var(--card)}
+.order.done{border-left-color:var(--ok)}
+.order.cancel{border-style:dashed;color:var(--muted);text-decoration:line-through}
+.order.rep{border-left-color:var(--rep)}
+.tags{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}
+.tag{font-size:14px;border-radius:20px;padding:2px 8px;border:1px solid var(--line)}
+.month{display:flex;align-items:center;justify-content:space-between;margin:16px 0 8px;text-transform:capitalize}
+.grid{display:grid;grid-template-columns:repeat(7,1fr);gap:4px}
+.grid span{text-align:center;font-size:14px;font-weight:600;color:var(--muted)}
+.grid button{background:var(--card);border:1px solid #c5cddc;color:var(--text);padding:2px 0;min-height:50px;min-width:0}
+.grid button small{display:block;font-size:13px;font-weight:700;height:18px}
+.grid button.has{background:var(--sun)}
+.grid button.today{box-shadow:inset 0 0 0 2px var(--accent)}
+.grid button.sel{background:var(--accent);color:var(--on)}
+.grid i{font-style:normal;color:var(--rep);font-weight:700}
+.grid .sel i{color:inherit}
+nav{position:fixed;left:0;right:0;bottom:0;display:flex;gap:6px;padding:10px 12px calc(10px + env(safe-area-inset-bottom));background:var(--card);border-top:1px solid var(--line)}
+nav button{flex:1;background:transparent;color:var(--muted);padding:8px 4px}
+nav button.active{background:var(--accent);color:var(--on)}
+.sheet{position:fixed;inset:0;background:rgba(0,0,0,.45);display:flex;align-items:flex-end;z-index:5}
+.sheet>div{background:var(--bg);width:100%;max-width:480px;max-height:92vh;overflow:auto;margin:0 auto;border-radius:20px 20px 0 0;padding:16px 16px calc(24px + env(safe-area-inset-bottom))}
+.head{display:flex;justify-content:space-between;gap:8px}
+#status{position:fixed;left:50%;transform:translateX(-50%);bottom:82px;background:var(--text);color:var(--bg);padding:8px 14px;border-radius:20px;font-size:14px;z-index:9;width:max-content;max-width:90%}
+</style>
+</head>
+<body>
+<main>
+  <h1>Заявки на дезинфекцию</h1>
+  <div class="card notice" id="notice" hidden></div>
+  <p id="loading" class="muted">Загружаю заявки…</p>
+  <button id="retry" class="wide" hidden>Повторить загрузку</button>
+  <div id="app" hidden>
+    <section id="vCal">
+      <button class="ghost wide" id="reload" style="margin-bottom:8px">↻ Обновить</button>
+      <div class="card hero">
+        <textarea id="raw" placeholder="Вставь заявку, например:&#10;Ленина 5 кв 12, завтра в 18:00, 8 916 123-45-67, клопы" aria-label="Текст заявки"></textarea>
+        <button class="wide" id="add">Добавить в календарь</button>
+      </div>
+      <button class="card warn wide" id="alert" hidden></button>
+      <div class="month">
+        <button class="ghost" id="prev" aria-label="Предыдущий месяц">‹</button><b id="monthName"></b>
+        <button class="ghost" id="next" aria-label="Следующий месяц">›</button>
+      </div>
+      <div class="grid" id="grid"></div>
+      <div class="muted" id="totals" style="margin-top:8px"></div>
+      <h2 id="dayTitle"></h2><div id="dayList"></div>
+    </section>
+    <section id="vRep" hidden><div id="repList"></div></section>
+    <section id="vAll" hidden>
+      <input id="search" type="search" placeholder="Поиск по адресу, телефону, комментарию" aria-label="Поиск">
+      <div id="allList"></div>
+    </section>
+  </div>
+</main>
+<nav id="nav" hidden>
+  <button data-v="vCal" class="active">Календарь</button>
+  <button data-v="vRep" id="repTab">Повторы</button>
+  <button data-v="vAll">Все заявки</button>
+</nav>
+<div class="sheet" id="sheet" hidden><div id="sheetBody"></div></div>
+<div id="status" hidden role="status"></div>
+
+<script>
+(function () {
+'use strict';
+/* ===== НАСТРОЙКА ===== */
+var API_URL = '';      // ссылка из Apps Script, заканчивается на /exec
+/* ===================== */
+var REPEAT_DAYS = 7;   // через сколько дней напоминать о повторе
+var SOON_DAYS = 2;     // за сколько дней показывать «скоро повтор»
+
+/* ================= разбор текста заявки ================= */
+function pad(n) { return (n < 10 ? '0' : '') + n; }
+function iso(d) { return d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate()); }
+function fromIso(s) { var a = s.split('-'); return new Date(+a[0], a[1] - 1, +a[2], 12); }
+function addDays(d, n) { var x = new Date(d.getFullYear(), d.getMonth(), d.getDate(), 12); x.setDate(x.getDate() + n); return x; }
+function valid(y, m, day) { var d = new Date(y, m, day, 12); return d.getDate() === day && d.getMonth() === ((m % 12) + 12) % 12 ? d : null; }
+
+function parseOrder(text, now) {
+  var today = addDays(now || new Date(), 0);
+  var low = text.toLowerCase().replace(/ё/g, 'е');
+  var work = low.split(''), cut = [], warn = [], dates = [], time = '';
+  function view() { return work.join(''); }
+  function take(from, to) { cut.push([from, to]); for (var i = from; i < to; i++) work[i] = '\u0001'; }
+  /* группа 1 в шаблоне это граница слева, она остаётся в тексте */
+  function each(re, fn) {
+    var s = view(), m; re.lastIndex = 0;
+    while ((m = re.exec(s))) {
+      var from = m.index + m[1].length, to = m.index + m[0].length;
+      if (fn(m, from, to, s) !== false) take(from, to);
+    }
+  }
+  var L = '(^|[^а-яa-z0-9])', R = '(?![а-яa-z0-9])', PRE = '(?:(?:на|в|во|к)\\s+)?';
+  function re(body) { return new RegExp(L + body, 'g'); }
+  function street(s, from) { return /(?:ул|улиц[аые]|пр|пр-т|просп|проспект[а-я]*|пер|переулок|проезд|бульвар|б-р|шоссе|площадь|пл)\.?\s*$/.test(s.slice(0, from)); }
+
+  /* телефон */
+  var phones = [];
+  each(/(^|[^\d+])(?:\+?[78][\s\-–()]*)?\(?\d{3}\)?[\s\-–]*\d{3}[\s\-–]*\d{2}[\s\-–]*\d{2}(?!\d)/g, function (m, from, to) {
+    var d = text.slice(from, to).replace(/\D/g, '');
+    if (d.length === 11) d = d.slice(1);
+    phones.push('+7' + d);
+  });
+
+  /* дата */
+  function found(d) { if (d) dates.push(iso(d)); return !!d; }
+  each(re(PRE + '(после\\s?завтра|завтра|сегодня)' + R), function (m) {
+    found(addDays(today, m[2] === 'сегодня' ? 0 : m[2] === 'завтра' ? 1 : 2));
+  });
+  each(re('через\\s+(?:(\\d{1,2})\\s+(дн[а-я]*|день|недел[а-я]*)|(неделю))' + R), function (m) {
+    found(addDays(today, m[4] ? 7 : +m[2] * (m[3].indexOf('нед') === 0 ? 7 : 1)));
+  });
+  /* ближайшая такая дата, начиная с сегодня */
+  function upcoming(day, month) {
+    for (var i = 0; i < 14; i++) {
+      var d = month === null ? valid(today.getFullYear(), today.getMonth() + i, day) : valid(today.getFullYear() + i, month, day);
+      if (d && d >= today) return d;
+    }
+    return null;
+  }
+  each(re(PRE + '(\\d{1,2})\\.(\\d{1,2})(?:\\.(\\d{4}|\\d{2}))?(?![\\d:]|\\.\\d)'), function (m, from, to, s) {
+    if (/^(?:в|к)\s/.test(m[0].slice(m[1].length)) && !m[4]) return false; /* «в 12.30» это время */
+    var day = +m[2], mon = +m[3] - 1;
+    if (mon < 0 || mon > 11 || street(s, from)) return false;
+    var y = m[4] ? (+m[4] < 100 ? 2000 + +m[4] : +m[4]) : null;
+    return found(y ? valid(y, mon, day) : upcoming(day, mon));
+  });
+  var MONTHS = ['январ', 'феврал', 'март', 'апрел', 'ма[йя]', 'июн', 'июл', 'август', 'сентябр', 'октябр', 'ноябр', 'декабр'];
+  each(re(PRE + '(\\d{1,2})(?:-?го)?\\s+(янв[а-я]*|фев[а-я]*|марта?|апр[а-я]*|мая|июн[а-я]*|июл[а-я]*|авг[а-я]*|сен[а-я]*|окт[а-я]*|ноя[а-я]*|дек[а-я]*)' + R), function (m, from, to, s) {
+    if (street(s, from)) return false;
+    var w = m[3], mon = -1;
+    ['янв', 'фев', 'мар', 'апр', 'ма', 'июн', 'июл', 'авг', 'сен', 'окт', 'ноя', 'дек'].some(function (p, i) { if (w.indexOf(p) === 0) { mon = i; return true; } return false; });
+    return found(upcoming(+m[2], mon));
+  });
+  each(re(PRE + '(\\d{1,2})(?:\\s*(?:числа|число)|-?(?:го|е))' + R), function (m, from, to, s) {
+    if (street(s, from)) return false;
+    return found(upcoming(+m[2], null));
+  });
+  var WD = ['воскресень[еяю]|вс', 'понедельник[ау]?|пн', 'вторник[ау]?|вт', 'сред[ауы]|ср', 'четверг[ау]?|чт', 'пятниц[ауы]|пт', 'суббот[ауы]|сб'];
+  WD.forEach(function (w, i) {
+    each(re(PRE + '(?:(?:эт[оу][а-я]*|ближайш[а-я]*|(следующ[а-я]*))\\s+)?(?:' + w + ')' + R + '\\.?'), function (m, from, to, s) {
+      if (street(s, from)) return false;
+      var diff = (i - today.getDay() + 7) % 7 || 7;
+      if (m[2]) warn.push('Написано «следующий»: проверь, та ли это неделя.');
+      if ((i - today.getDay() + 7) % 7 === 0) warn.push('Сегодня этот же день недели, поставил через неделю.');
+      found(addDays(today, diff));
+    });
+  });
+
+  /* время */
+  function setTime(h, min, word) {
+    h = +h; min = +(min || 0);
+    if (h > 23 || min > 59) return false;
+    if ((word === 'вечера' || word === 'дня') && h < 12) h += 12;
+    else if (!word && h >= 1 && h <= 7) { h += 12; warn.push('Время без «утра/вечера», поставил ' + h + ':' + pad(min) + '.'); }
+    var value = pad(h) + ':' + pad(min);
+    if (!time) time = value; else if (time !== value) { warn.push('Есть ещё одно время: ' + value + '. Я оставил его в тексте.'); return false; }
+    return true;
+  }
+  var PART = '(?:\\s*(утра|вечера|дня|ночи))?';
+  each(re('(?:(?:на|в|во|к|с)\\s+)?(\\d{1,2})(?::(\\d{2})|[.\\-](00|15|30|45))(?![\\d.])' + PART), function (m) {
+    return setTime(m[2], m[3] || m[4], m[5] || (+m[2] <= 7 ? '' : 'сутки'));
+  });
+  each(re('(?:в|к|с|на)\\s+(\\d{1,2})(?:\\s*(?:часов|часа|час|ч)(?![а-я])\\.?)?' + PART + '(?![\\d:.\\-/а-яa-z])(?!\\s*(?:мин|под|этаж|мкр|мик|квартал|корп|кв|дом|числ))'), function (m) {
+    if (time && /^на\s/.test(m[0].slice(m[1].length))) return false; /* «на 12» при известном времени это дата */
+    return setTime(m[2], 0, m[3]);
+  });
+  each(re('(\\d{1,2})\\s*(?:часов|часа|час|ч\\.?)?\\s*(утра|вечера|дня)' + R), function (m) { return setTime(m[2], 0, m[3]); });
+  /* «на 12» без слова «число» считаем датой, только если время уже найдено отдельно */
+  if (!dates.length && time) {
+    each(re('на\\s+(\\d{1,2})(?=\\s*(?:[,;\\n\\u0001]|$))'), function (m) { return found(upcoming(+m[2], null)); });
+  }
+
+  var unique = dates.filter(function (d, i) { return dates.indexOf(d) === i; });
+  if (unique.length > 1) warn.push('Нашёл несколько дат, выбрана первая. Проверь.');
+  if (!unique.length) warn.push('Не нашёл дату, выбери её.');
+  if (!time) warn.push('Не нашёл время.');
+  if (!phones.length) warn.push('Не нашёл телефон.');
+
+  /* остаток: адрес и комментарий */
+  var rest = text.split('');
+  cut.forEach(function (c) { for (var i = c[0]; i < c[1]; i++) rest[i] = i === c[0] ? '\u0001' : ''; });
+  var address = [], note = [];
+  rest.join('').split(/[\n;,]+/).forEach(function (part) {
+    var p = part.replace(/\u0001/g, ' ').replace(/(^|\s)(?:тел(?:ефон)?|адрес|время|дата)\s*[.:]?(?=\s|$)/gi, '$1')
+      .replace(/\s+/g, ' ').replace(/^[\s.:\-–]+|[\s:\-–]+$/g, '').replace(/^(?:на|в|к)$/i, '');
+    if (!p) return;
+    (/клоп|таракан|блох|мыш|крыс|мурав|плесен|клещ|запах|дезинф|дезинс|дерат|обработ|повтор|комнатн|руб|₽|\d\s*р\.?$|оплат|клиент|звон|предупред/i.test(p) ? note : address).push(p);
+  });
+  return { d: unique[0] || '', t: time, p: phones.join(', '), a: address.join(', '), c: note.join(', '), warn: warn };
+}
+window.parseOrder = parseOrder;
+
+/* ================= Telegram и тема ================= */
+var tg = window.Telegram && window.Telegram.WebApp;
+var inTg = !!(tg && tg.initData);
+/* тема всегда светлая, независимо от настроек телефона */
+if (inTg) {
+  if (tg.isVersionAtLeast('6.1')) { tg.setBackgroundColor('#f3f6fb'); tg.setHeaderColor('#f3f6fb'); }
+  tg.ready(); tg.expand();
+}
+
+function $(id) { return document.getElementById(id); }
+function el(tag, cls, text) { var e = document.createElement(tag); if (cls) e.className = cls; if (text !== undefined) e.textContent = text; return e; }
+function btn(text, cls, fn) { var b = el('button', cls, text); b.type = 'button'; b.onclick = fn; return b; }
+var statusTimer;
+function say(text, long) { $('status').textContent = text; $('status').hidden = false; clearTimeout(statusTimer); statusTimer = setTimeout(function () { $('status').hidden = true; }, long ? 6000 : 2200); }
+
+/* ================= общая база ================= */
+var shared = !!API_URL;
+var orders = {};
+function request(payload) {
+  var ctl = new AbortController(), timer = setTimeout(function () { ctl.abort(); }, 30000);
+  payload.initData = tg.initData;
+  /* без своих заголовков: так Google принимает запрос из браузера */
+  return fetch(API_URL, { method: 'POST', body: JSON.stringify(payload), signal: ctl.signal })
+    .then(function (r) { return r.json(); })
+    .then(function (res) {
+      clearTimeout(timer);
+      if (res.error) { var e = new Error(res.error); e.data = res; throw e; }
+      return res;
+    }, function (e) { clearTimeout(timer); throw e; });
+}
+/* пробный режим без сервера */
+function localData() { try { return JSON.parse(localStorage.getItem('dz_orders')) || {}; } catch (e) { return {}; } }
+function localSave(data) { try { localStorage.setItem('dz_orders', JSON.stringify(data)); } catch (e) { throw new Error('local'); } }
+var queue = Promise.resolve();
+function inQueue(job) { var p = queue.then(job); queue = p.catch(function () {}); return p; }
+function loadAll() {
+  if (!shared) { orders = localData(); return Promise.resolve(); }
+  return request({ action: 'list' }).then(function (res) {
+    var o = {}; res.orders.forEach(function (x) { o[x.id] = x; }); orders = o;
+  });
+}
+/* если заявку уже изменил коллега, берём его версию и сообщаем */
+function onConflict(id) {
+  return function (e) {
+    if (e.message === 'conflict') { if (e.data.order) orders[id] = e.data.order; else delete orders[id]; render(); }
+    throw e;
+  };
+}
+function saveOrder(order) {
+  return inQueue(function () {
+    if (!shared) { var next = Object.assign({}, orders); next[order.id] = Object.assign({}, order, { u: Date.now() }); localSave(next); orders = next; return; }
+    return request({ action: 'save', order: order, base: order.u })
+      .then(function (res) { orders[order.id] = res.order; }, onConflict(order.id));
+  });
+}
+function removeOrder(order) {
+  return inQueue(function () {
+    if (!shared) { var next = Object.assign({}, orders); delete next[order.id]; localSave(next); orders = next; return; }
+    return request({ action: 'remove', id: order.id, base: order.u })
+      .then(function () { delete orders[order.id]; }, onConflict(order.id));
+  });
+}
+function failText(e) {
+  if (e && e.message === 'conflict') return 'Эту заявку уже изменил коллега. Закрой окно и открой её снова';
+  if (e && e.message === 'auth') return 'Закрой приложение и открой снова';
+  if (e && e.message === 'forbidden') return 'Доступ закрыт';
+  return 'Не сохранилось. Проверь связь и нажми ещё раз';
+}
+
+/* ================= экраны ================= */
+var selected = iso(new Date()), month = new Date(new Date().getFullYear(), new Date().getMonth(), 1), view = 'vCal';
+function all() { return Object.keys(orders).map(function (k) { return orders[k]; }).sort(function (a, b) { return (a.d + (a.t || '99')).localeCompare(b.d + (b.t || '99')); }); }
+function nice(s) { return fromIso(s).toLocaleDateString('ru-RU', { weekday: 'short', day: 'numeric', month: 'long' }); }
+function money(n) { return Number(n).toLocaleString('ru-RU') + ' ₽'; }
+function repeatDate(o) { return o.n > 0 ? iso(addDays(fromIso(o.d), o.n)) : ''; }
+/* повтор ждёт, пока заявка не отменена, клиент не отказался и повтор не закрыт */
+function waits(o) { return o.n > 0 && o.st !== 2 && o.r !== 2 && !o.x; }
+var READY = ['Повтор не уточнён', 'Готов на повтор', 'Не готов на повтор'];
+
+function card(o, showDate, repeat) {
+  var b = btn('', 'card order' + (repeat ? ' rep' : o.st === 1 ? ' done' : o.st === 2 ? ' cancel' : ''), function () { orderSheet(o); });
+  b.appendChild(el('b', '', (showDate ? nice(o.d) + ', ' : '') + (o.t || 'без времени')));
+  b.appendChild(el('div', '', o.a || 'Адрес не указан'));
+  if (o.p) b.appendChild(el('div', 'muted', o.p));
+  if (o.c) b.appendChild(el('div', 'muted', o.c));
+  var tags = el('div', 'tags');
+  [o.f ? 'Повторный визит' : '', o.st === 1 ? 'Выполнено' : o.st === 2 ? 'Отменено' : '', o.s !== '' ? money(o.s) : '', o.r ? READY[o.r] : '']
+    .forEach(function (t) { if (t) tags.appendChild(el('span', 'tag', t)); });
+  b.appendChild(tags);
+  return b;
+}
+function fill(box, list, empty) { box.textContent = ''; list.forEach(function (x) { box.appendChild(x); }); if (!list.length && empty) box.appendChild(el('p', 'muted', empty)); }
+
+function render() {
+  var list = all(), today = iso(new Date());
+  $('monthName').textContent = month.toLocaleDateString('ru-RU', { month: 'long', year: 'numeric' }).replace(' г.', '');
+  var g = $('grid'); g.textContent = '';
+  ['пн', 'вт', 'ср', 'чт', 'пт', 'сб', 'вс'].forEach(function (w) { g.appendChild(el('span', '', w)); });
+  for (var i = 0; i < (month.getDay() + 6) % 7; i++) g.appendChild(el('span'));
+  var last = new Date(month.getFullYear(), month.getMonth() + 1, 0).getDate();
+  for (var n = 1; n <= last; n++) (function (n) {
+    var key = iso(new Date(month.getFullYear(), month.getMonth(), n, 12));
+    var jobs = list.filter(function (o) { return o.d === key && o.st !== 2; }).length;
+    var reps = list.filter(function (o) { return waits(o) && repeatDate(o) === key; }).length;
+    var b = btn(String(n), (jobs ? 'has ' : '') + (key === today ? 'today ' : '') + (key === selected ? 'sel' : ''), function () { selected = key; render(); });
+    var s = el('small', '', jobs ? String(jobs) : '');
+    if (reps) s.appendChild(el('i', '', ' ↻'));
+    b.appendChild(s); b.setAttribute('aria-label', nice(key) + ', заявок: ' + jobs + (reps ? ', повторов: ' + reps : ''));
+    g.appendChild(b);
+  })(n);
+  var inMonth = list.filter(function (o) { return o.d.slice(0, 7) === iso(month).slice(0, 7) && o.st !== 2; });
+  $('totals').textContent = 'За месяц заявок: ' + inMonth.length + '. Получено: ' + money(inMonth.reduce(function (s, o) { return s + (Number(o.s) || 0); }, 0)) + '. ↻ означает повтор.';
+  $('dayTitle').textContent = nice(selected);
+  var day = list.filter(function (o) { return o.d === selected; }).map(function (o) { return card(o); });
+  list.filter(function (o) { return waits(o) && repeatDate(o) === selected; }).forEach(function (o) {
+    day.push(el('div', 'muted', 'Подходит повтор (первый визит ' + nice(o.d) + '):')); day.push(card(o, false, true));
+  });
+  fill($('dayList'), day, 'На этот день заявок нет.');
+
+  var due = [], soon = [], later = [], edge = iso(addDays(new Date(), SOON_DAYS));
+  list.filter(waits).sort(function (a, b) { return repeatDate(a).localeCompare(repeatDate(b)); }).forEach(function (o) {
+    var r = repeatDate(o); (r <= today ? due : r <= edge ? soon : later).push(o);
+  });
+  var rep = [];
+  [['Пора повторить', due], ['Скоро', soon], ['Позже', later]].forEach(function (group) {
+    if (!group[1].length) return;
+    rep.push(el('h2', '', group[0] + ' (' + group[1].length + ')'));
+    group[1].forEach(function (o) {
+      rep.push(el('div', 'muted', 'Повтор: ' + nice(repeatDate(o))));
+      rep.push(card(o, true, true));
+      var row = el('div', 'row'); row.style.marginBottom = '16px';
+      row.appendChild(btn('Записать на повтор', '', function () { repeatSheet(o); }));
+      row.appendChild(btn('Не нужен', 'ghost', function () {
+        saveOrder(Object.assign({}, o, { x: 1 })).then(function () { render(); say('Повтор закрыт'); }, function (e) { say(failText(e)); });
+      }));
+      rep.push(row);
+    });
+  });
+  fill($('repList'), rep, 'Повторов пока нет. Они появляются через заданное число дней после визита.');
+  $('repTab').textContent = 'Повторы' + (due.length ? ' (' + due.length + ')' : '');
+  $('alert').hidden = !(due.length || soon.length);
+  $('alert').textContent = '🔔 Пора повторить: ' + due.length + '. Скоро: ' + soon.length;
+
+  var q = $('search').value.trim().toLowerCase(), digits = q.replace(/\D/g, '');
+  var matched = list.filter(function (o) {
+    return !q || (o.a + ' ' + o.p + ' ' + o.c).toLowerCase().indexOf(q) >= 0 || (digits.length > 3 && o.p.replace(/\D/g, '').indexOf(digits.replace(/^8/, '7')) >= 0);
+  }).reverse();
+  fill($('allList'), matched.slice(0, 100).map(function (o) { return card(o, true); }), 'Ничего нет.');
+  if (matched.length > 100) $('allList').appendChild(el('p', 'muted', 'Показаны 100 из ' + matched.length + '. Уточни поиск.'));
+}
+
+/* ================= формы ================= */
+function openSheet(title) {
+  var body = $('sheetBody'); body.textContent = '';
+  var head = el('div', 'head'); head.appendChild(el('h1', '', title)); head.appendChild(btn('✕', 'ghost', closeSheet));
+  body.appendChild(head); $('sheet').hidden = false; body.scrollTop = 0;
+  if (inTg && tg.isVersionAtLeast('6.2')) tg.enableClosingConfirmation();
+  return body;
+}
+function closeSheet() { $('sheet').hidden = true; if (inTg && tg.isVersionAtLeast('6.2')) tg.disableClosingConfirmation(); }
+function field(body, label, value, type, options) {
+  var wrap = el('div'), id = 'f' + Math.random().toString(36).slice(2), l = el('label', '', label), i;
+  l.htmlFor = id;
+  if (options) { i = el('select'); options.forEach(function (t, n) { var o = el('option', '', t); o.value = n; i.appendChild(o); }); }
+  else if (type === 'area') i = el('textarea');
+  else { i = el('input'); i.type = type || 'text'; }
+  i.id = id; i.value = value; wrap.appendChild(l); wrap.appendChild(i); body.appendChild(wrap); return i;
+}
+function copy(text, area) {
+  var manual = function () { if (area) area.select(); say('Не получилось скопировать, выдели вручную'); };
+  if (!navigator.clipboard) return manual();
+  navigator.clipboard.writeText(text).then(function () { say('Скопировано'); }, manual);
+}
+
+function orderSheet(o, opts) {
+  opts = opts || {};
+  var exists = !!orders[o.id];
+  var body = openSheet(exists ? 'Заявка' : 'Проверь заявку');
+  if (opts.warn && opts.warn.length) body.appendChild(el('div', 'card warn', opts.warn.join(' ')));
+  var row = el('div', 'row'); body.appendChild(row);
+  var d = field(row, 'Дата', o.d, 'date'), t = field(row, 'Время', o.t, 'time');
+  var hint = el('div', 'muted'); body.appendChild(hint);
+  d.oninput = function () { hint.textContent = d.value ? nice(d.value) : ''; }; d.oninput();
+  var a = field(body, 'Адрес', o.a), p = field(body, 'Телефон', o.p, 'tel');
+  if (exists && o.p) {
+    var actions = el('div', 'row'); actions.style.marginBottom = '8px';
+    var link = el('a', 'btn', 'Позвонить'); link.href = 'tel:' + o.p.split(',')[0].replace(/[^+\d]/g, ''); actions.appendChild(link);
+    actions.appendChild(btn('Копировать номер', 'ghost', function () { copy(p.value, p); }));
+    body.appendChild(actions);
+  }
+  var c = field(body, 'Комментарий', o.c, 'area');
+  var s = field(body, 'Сколько заплатил, ₽', o.s, 'number'); s.inputMode = 'decimal'; s.min = 0;
+  var r = field(body, 'Повторная обработка', o.r, null, READY);
+  var st = field(body, 'Статус', o.st, null, ['Запланировано', 'Выполнено', 'Отменено']);
+  var n = field(body, 'Напомнить о повторе через (дней, 0 = не напоминать)', o.n, 'number'); n.min = 0;
+  if (o.by) body.appendChild(el('p', 'muted', 'Изменил: ' + o.by + ', ' + new Date(o.u).toLocaleString('ru-RU', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })));
+  if (o.src) { var det = el('details'); det.appendChild(el('summary', 'muted', 'Исходный текст')); det.appendChild(el('p', 'muted', o.src)); body.appendChild(det); }
+  var save = btn(exists ? 'Сохранить' : 'Поставить в календарь', 'wide', function () {
+    if (!d.value) { say('Выбери дату'); return; }
+    var days = Number(n.value || 0), sum = s.value === '' ? '' : Number(s.value);
+    if (!Number.isInteger(days) || days < 0 || days > 365) { say('Дни повтора: целое число от 0 до 365'); return; }
+    if (s.validity.badInput || sum < 0) { say('Проверь сумму'); return; }
+    var next = Object.assign({}, o, { d: d.value, t: t.value, a: a.value.trim(), p: p.value.trim(), c: c.value.trim(), s: sum, r: +r.value, st: +st.value, n: days });
+    if (next.d !== o.d || next.n !== o.n) next.x = 0;
+    save.disabled = true;
+    saveOrder(next).then(function () {
+      selected = next.d; month = new Date(fromIso(next.d).getFullYear(), fromIso(next.d).getMonth(), 1);
+      closeSheet(); render(); say('Сохранено: ' + nice(next.d));
+      if (opts.after) opts.after();
+    }, function (e) { save.disabled = false; say(failText(e), true); });
+  });
+  body.appendChild(save);
+  if (exists) {
+    var sure = false;
+    var del = btn('Удалить заявку', 'ghost wide', function () {
+      if (!sure) { sure = true; del.textContent = 'Нажми ещё раз, чтобы удалить'; return; }
+      removeOrder(o).then(function () { closeSheet(); render(); say('Удалено'); }, function (e) { say(failText(e)); });
+    });
+    del.style.marginTop = '20px'; body.appendChild(del);
+  }
+}
+function blank(extra) {
+  return Object.assign({ id: Date.now().toString(36) + Math.random().toString(36).slice(2, 6), d: '', t: '', a: '', p: '', c: '', s: '', r: 0, st: 0, n: REPEAT_DAYS, x: 0, f: 0, src: '', u: 0 }, extra);
+}
+function repeatSheet(old) {
+  var planned = repeatDate(old), today = iso(new Date());
+  orderSheet(blank({ d: planned > today ? planned : today, t: old.t, a: old.a, p: old.p, c: old.c, n: 0, f: 1 }), {
+    warn: ['Выбери дату и время повторного визита.'],
+    after: function () {
+      if (!orders[old.id]) return;
+      saveOrder(Object.assign({}, orders[old.id], { x: 1 })).then(render, function () { say('Повтор записан, но старое напоминание осталось. Нажми у него «Не нужен»', true); });
+    }
+  });
+}
+
+$('add').onclick = function () {
+  var text = $('raw').value.trim();
+  if (!text) { say('Сначала вставь текст заявки'); return; }
+  var r = parseOrder(text.slice(0, 1000), new Date());
+  orderSheet(blank({ d: r.d, t: r.t, a: r.a, p: r.p, c: r.c, src: text.slice(0, 1000) }), { warn: r.warn, after: function () { $('raw').value = ''; } });
+};
+function show(v) {
+  view = v;
+  ['vCal', 'vRep', 'vAll'].forEach(function (id) { $(id).hidden = id !== v; });
+  Array.prototype.forEach.call($('nav').children, function (b) { b.className = b.dataset.v === v ? 'active' : ''; });
+  window.scrollTo(0, 0); render();
+}
+Array.prototype.forEach.call($('nav').children, function (b) { b.onclick = function () { show(b.dataset.v); }; });
+$('alert').onclick = function () { show('vRep'); };
+$('prev').onclick = function () { month = new Date(month.getFullYear(), month.getMonth() - 1, 1); render(); };
+$('next').onclick = function () { month = new Date(month.getFullYear(), month.getMonth() + 1, 1); render(); };
+$('search').oninput = render;
+function loadError(e) {
+  $('app').hidden = $('nav').hidden = true; closeSheet(); $('loading').hidden = false; $('retry').hidden = false;
+  $('loading').textContent = e.message === 'forbidden' ? 'Нет доступа. Твой Telegram ID: ' + e.data.id + '. Отправь его администратору.'
+    : e.message === 'auth' ? 'Telegram не подтвердил вход. Закрой приложение и открой снова.'
+    : 'Не удалось загрузить заявки. Проверь связь.';
+}
+function start() {
+  if (shared && !inTg) { $('loading').textContent = 'Открой приложение через Telegram-бота.'; return; }
+  $('retry').hidden = true; $('loading').hidden = false; $('loading').textContent = 'Загружаю заявки…';
+  inQueue(loadAll).then(function () { $('loading').hidden = true; $('app').hidden = false; $('nav').hidden = false; render(); }, loadError);
+}
+/* подтягиваем изменения коллег */
+function refresh() {
+  if (document.hidden || $('app').hidden) return;
+  inQueue(loadAll).then(render, function (e) {
+    if (e.message === 'forbidden') loadError(e); else say('Не удалось обновить список');
+  });
+}
+$('retry').onclick = start;
+$('reload').onclick = refresh;
+document.addEventListener('visibilitychange', refresh);
+setInterval(refresh, 60000);
+if (!shared) { $('notice').hidden = false; $('notice').textContent = 'Пробный режим: общая база не подключена, заявки видны только на этом устройстве.'; }
+start();
+})();
+</script>
+</body>
+</html>
